@@ -2,6 +2,9 @@
 The node values are written to a CSV so each slope calculation can be checked.
 CoolProp is used only to generate the tabulated IF97 node values, not to evaluate
 intermediate cycle states directly.
+
+La comprobación de segunda ley, el caso corregido y los barridos están en
+verificacion_y_sensibilidad.py, que importa cycle() de este archivo.
 """
 from pathlib import Path
 import csv, json, math
@@ -76,7 +79,7 @@ def sat_liquid(state,p):
 
 def get(p,t,state,branch='auto',p_override=None,t_override=None):
  if branch=='auto':
-  if p<22.064e6/1e6:
+  if p<22.064:
    ts=PropsSI('T','P',p*1e6,'Q',0,F)-273.15
    branch='liquid' if t<ts-1e-7 else 'vapor'
   else: branch='liquid' if t<373.946 else 'vapor'
@@ -127,54 +130,25 @@ def cycle(s):
  mcond=mLP-y1-y2-y3-y4;qout=mcond*(h('5')-h('6'))+(y1+y2+y3+y4)*(h('d1')-h('6'))
  return {'eta':wnet/qin,'wnet':wnet,'qin':qin,'qout':qout,'residual':qin-qout-wnet,'wHP':wHP,'wIP':wIP,'wLP':wLP,'wCP':wCP,'mLP':mLP,'mcond':mcond,'fractions':{'y1':y1,'y2':y2,'y3':y3,'y4':y4,'y5':y5,'y6':y6,'y7':y7,'y8':y8,'yFPT':yFPT}}
 
-states=make_base();results=cycle(states)
-base_node_rows=list(node_rows);base_interpolation_rows=list(interpolation_rows)
-# Full regenerative-cycle parametric simulation. Extraction pressures/temperatures
-# remain at the reference diagram values; boiler pressure, main-steam temperature,
-# and condenser pressure vary one at a time. Feed-pump outlet stays 5 MPa above boiler.
-def scenario(pboil=25.0,tmain=550.0,pcond_kpa=10.0):
- global node_rows,interpolation_rows
- node_rows=[];interpolation_rows=[]
- s=make_base()
- s['1']=superheated('1',pboil,tmain)
- pbfp=pboil+5.0
- s['10']=liquid('10',pbfp,175.0)
- s['11']=liquid('11',pbfp,295.0,(290,300))
- s['f6']=liquid('f6',pbfp,212.0,(210,220))
- s['f7']=liquid('f7',pbfp,264.0,(260,270))
- pc=pcond_kpa/1000.0
- tsat=PropsSI('T','P',pc*1e6,'Q',0,F)-273.15
- t6=40.0+(tsat-(PropsSI('T','P',1e4,'Q',0,F)-273.15))
- s['5']=saturated_mix('5',pc,.93)
- s['6']=liquid('6',pc,t6)
- s['7']=liquid('7',.8,t6)
- return cycle(s)
-
-sim_rows=[]
-for v in [23,24,25,26,27]:
- r=scenario(pboil=float(v));sim_rows.append({'variable':'presion_caldera_MPa','valor':v,'eta_pct':100*r['eta'],'Wnet_MW':r['wnet']*M/1000,'Qin_MW':r['qin']*M/1000,'x_escape':.93})
-for v in [520,530,540,550,560,570,580]:
- r=scenario(tmain=float(v));sim_rows.append({'variable':'temperatura_principal_C','valor':v,'eta_pct':100*r['eta'],'Wnet_MW':r['wnet']*M/1000,'Qin_MW':r['qin']*M/1000,'x_escape':.93})
-for v in [8,9,10]:
- r=scenario(pcond_kpa=float(v));sim_rows.append({'variable':'presion_condensador_kPa','valor':v,'eta_pct':100*r['eta'],'Wnet_MW':r['wnet']*M/1000,'Qin_MW':r['qin']*M/1000,'x_escape':.93})
-with (OUT/'simulacion_ciclo_completo_manual.csv').open('w',newline='',encoding='utf-8') as f:
- w=csv.DictWriter(f,fieldnames=['variable','valor','eta_pct','Wnet_MW','Qin_MW','x_escape']);w.writeheader();w.writerows(sim_rows)
-node_rows=base_node_rows;interpolation_rows=base_interpolation_rows
-# export table-node and manually interpolated state values
-with (OUT/'nodos_tabla_IF97.csv').open('w',newline='',encoding='utf-8') as f:
- w=csv.DictWriter(f,fieldnames=['estado','rama','P_nodo_MPa','T_nodo_C','propiedad','valor']);w.writeheader();w.writerows(node_rows)
-with (OUT/'estados_interpolacion_manual.csv').open('w',newline='',encoding='utf-8') as f:
- w=csv.DictWriter(f,fieldnames=['estado','metodo','P_obj_MPa','P0_MPa','P1_MPa','T_obj_C','T0_C','T1_C','h_kJ_kg','s_kJ_kgK','v_m3_kg']);w.writeheader();w.writerows(interpolation_rows)
-with (OUT/'propiedades_estados_manual.csv').open('w',newline='',encoding='utf-8') as f:
- w=csv.DictWriter(f,fieldnames=['estado','P_MPa','T_C','h_kJ_kg','s_kJ_kgK','v_m3_kg','x']);w.writeheader();
- for n,z in states.items():w.writerow({'estado':n,'P_MPa':z['P'],'T_C':z['T'],'h_kJ_kg':z['h'],'s_kJ_kgK':z['s'],'v_m3_kg':z['v'],'x':z.get('x','')})
-# checks vs exact IF97 and output
-check=[]
-for n,z in states.items():
- if 'x' in z:ex=node(z['P'],z['T'],'single') if z['T']<PropsSI('T','P',z['P']*1e6,'Q',0,F)-273.15 else None
- else:ex=node(z['P'],z['T'],'single')
- if ex:
+def errores(states):
+ """Diferencia entre cada estado monofásico interpolado y la evaluación directa de IF97."""
+ check=[]
+ for n,z in states.items():
+  if 'x' in z:continue
+  ex=node(z['P'],z['T'],'single')
   check.append({'estado':n,'delta_h_kJ_kg':z['h']-ex['h'],'delta_s_kJ_kgK':z['s']-ex['s'],'delta_v_m3_kg':z['v']-ex['v']})
-with (OUT/'errores_interpolacion_manual.csv').open('w',newline='',encoding='utf-8') as f:
- w=csv.DictWriter(f,fieldnames=['estado','delta_h_kJ_kg','delta_s_kJ_kgK','delta_v_m3_kg']);w.writeheader();w.writerows(check)
-print(json.dumps({'CoolProp':CoolProp.__version__,'backend':'IAPWS-IF97 tabulated nodes + linear interpolation','eta_pct':results['eta']*100,'Wnet_kJkg':results['wnet'],'Qin_kJkg':results['qin'],'Qout_kJkg':results['qout'],'residual':results['residual'],'node_count':len(node_rows),'interpolated_states':len(interpolation_rows),'largest_h_diff':max((abs(r['delta_h_kJ_kg']) for r in check),default=0),'simulation_cases':len(sim_rows),'simulation_eta_range_pct':[min(r['eta_pct'] for r in sim_rows),max(r['eta_pct'] for r in sim_rows)]},indent=2))
+ return check
+
+def escribir(nombre,campos,filas):
+ with (OUT/nombre).open('w',newline='',encoding='utf-8') as f:
+  w=csv.DictWriter(f,fieldnames=campos,lineterminator='\n');w.writeheader();w.writerows(filas)
+
+def main():
+ states=make_base();results=cycle(states);check=errores(states)
+ escribir('nodos_tabla_IF97.csv',['estado','rama','P_nodo_MPa','T_nodo_C','propiedad','valor'],node_rows)
+ escribir('estados_interpolacion_manual.csv',['estado','metodo','P_obj_MPa','P0_MPa','P1_MPa','T_obj_C','T0_C','T1_C','h_kJ_kg','s_kJ_kgK','v_m3_kg'],interpolation_rows)
+ escribir('propiedades_estados_manual.csv',['estado','P_MPa','T_C','h_kJ_kg','s_kJ_kgK','v_m3_kg','x'],[{'estado':n,'P_MPa':z['P'],'T_C':z['T'],'h_kJ_kg':z['h'],'s_kJ_kgK':z['s'],'v_m3_kg':z['v'],'x':z.get('x','')} for n,z in states.items()])
+ escribir('errores_interpolacion_manual.csv',['estado','delta_h_kJ_kg','delta_s_kJ_kgK','delta_v_m3_kg'],check)
+ print(json.dumps({'CoolProp':CoolProp.__version__,'backend':'nodos IAPWS-IF97 + interpolación lineal','eta_pct':results['eta']*100,'Wnet_kJkg':results['wnet'],'Qin_kJkg':results['qin'],'Qout_kJkg':results['qout'],'residuo_kJkg':results['residual'],'nodos':len(node_rows),'estados_interpolados':len(interpolation_rows),'mayor_error_h_kJkg':max(abs(r['delta_h_kJ_kg']) for r in check)},indent=2,ensure_ascii=False))
+
+if __name__=='__main__':main()

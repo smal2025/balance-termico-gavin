@@ -1,0 +1,423 @@
+% Compilar desde esta carpeta:  latexmk -pdf -outdir=build Articulo_Gavin_IEEE.tex
+% Las tablas (tablas/) y las figuras (figuras/) las generan modelo/tablas_latex.py y modelo/graficas.py.
+\documentclass[conference,a4paper]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-tabla,es-nodecimaldot,es-noshorthands,es-nolayout]{babel}
+\usepackage{amsmath}
+\usepackage{newtxtext,newtxmath}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdflang=es,
+  pdftitle={Balance térmico del ciclo de vapor supercrítico de la central General James M. Gavin},
+  pdfauthor={S. A. Mayta Lampa, D. H. Siguairo Coyla, A. T. Ramos Yapo, R. G. Mamani Galindo}}
+
+\sisetup{output-decimal-marker={,}, group-digits=none, per-mode=symbol,
+         range-phrase={ a }, range-units=single}
+\graphicspath{{figuras/}}
+\makeatletter
+\newcommand{\cuerpo}[1]{\@@input tablas/#1.tex }
+\makeatother
+\newcommand{\kjkg}{\unit{kJ/kg}}
+\newcommand{\sub}[1]{_{\mathrm{#1}}}
+\newcommand{\hh}[2]{h_{\mathrm{#1}#2}}
+\newcommand{\mLP}{m\sub{LP}}
+\newcommand{\yF}{y\sub{FPT}}
+\addto\captionsspanish{\renewcommand{\figurename}{Fig.}\renewcommand{\appendixname}{Anexo}}
+\addto\extrasspanish{\def\IEEEkeywordsname{Palabras clave}}
+
+\title{Balance térmico del ciclo de vapor supercrítico de la central General James M. Gavin}
+\author{\IEEEauthorblockN{Steven Ale Mayta Lampa, Dilmar Humberto Siguairo Coyla,\\
+Aquiles Taylor Ramos Yapo y Renzo Gabriel Mamani Galindo}
+\IEEEauthorblockA{Escuela Profesional de Ingeniería Mecánica, Facultad de Ingeniería, Perú\\
+Curso: Centrales Termoeléctricas \,|\, Docente: Ing. Walter Oswaldo Paredes Pareja \,|\, 15 de noviembre de 2026}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+El ciclo de la central General James M. Gavin combina recalentamiento y ocho extracciones de vapor. Se reconstruyó su balance a partir del diagrama de referencia y de tablas auxiliares generadas con IAPWS-IF97. Para un caudal de \qty{1234}{kg/s}, vapor principal a \qty{25}{MPa} y \qty{550}{\celsius} y presión de condensación de \qty{10}{kPa}, el modelo entrega \qty{1179.92}{kJ} de trabajo neto por kilogramo de vapor vivo y alcanza una eficiencia térmica de \qty{46.36}{\percent}. La comprobación de segunda ley detecta dos estados imposibles en los datos de partida; al corregirlos, la eficiencia es \qty{46.26}{\percent}. Al variar la temperatura principal de \qtyrange{520}{580}{\celsius} con eficiencias isentrópicas constantes, la eficiencia térmica pasa de \qtyrange{45.69}{46.79}{\percent}. El anexo desarrolla el cálculo por pendiente que vincula los valores de tabla con los balances.
+\end{abstract}
+\begin{IEEEkeywords}
+ciclo Rankine; regeneración; recalentamiento; IAPWS-IF97; CoolProp; eficiencia térmica.
+\end{IEEEkeywords}
+
+\section{Introducción}
+La eficiencia térmica del ciclo expresa qué fracción del calor aportado en la caldera y el recalentador se convierte en trabajo neto. Para calcularla en una central con regeneración hay que seguir tanto la entalpía como el caudal de cada corriente \cite{cengel,moran}.
+
+En el caso Gavin, parte del vapor abandona la turbina para calentar el agua que vuelve a la caldera. Cada extracción reduce el caudal disponible para las etapas siguientes y modifica el calor que requiere el agua de alimentación. El esquema publicado por Urieli \cite{urieli} permite estudiar ambos efectos en un mismo balance.
+
+El objetivo es determinar el trabajo neto y la eficiencia del ciclo, explicar cómo se obtienen las propiedades entre dos entradas de tabla y cuantificar el efecto de variar tres condiciones del caso base.
+
+La sección~\ref{sec:resultados} presenta los balances por kilogramo de vapor vivo y su comprobación con la segunda ley. La sección~\ref{sec:discusion} examina la sensibilidad del resultado. Los anexos documentan las comprobaciones numéricas y el trazado de cada interpolación.
+
+\section{Metodología}
+\subsection{Descripción de la central y datos de operación}
+La Fig.~\ref{fig:esquema} muestra el esquema simplificado de la central. El vapor vivo entra a la turbina de alta presión (HP) a \qty{25}{MPa} y \qty{550}{\celsius} (estado 1). Una extracción a \qty{8}{MPa} y \qty{350}{\celsius} alimenta el calentador cerrado Htr~8; el escape de la HP, a \qty{5}{MPa} y \qty{300}{\celsius} (estado 2), se divide entre el calentador Htr~7 y el recalentador. El vapor recalentado a \qty{4.5}{MPa} y \qty{550}{\celsius} (estado 3) se expande en la turbina de recalentamiento (IP), de la que se extrae vapor a \qty{2}{MPa} y \qty{450}{\celsius} para Htr~6. El escape de la IP, a \qty{0.8}{MPa} y \qty{350}{\celsius} (estado 4), alimenta las turbinas de baja presión (LP) A\&C y B\&D, el desaireador (Htr~5) y la turbina de la bomba de alimentación (FPT).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{esquema.png}
+\caption{Esquema de la central General James M. Gavin con los estados y las extracciones del ciclo. Adaptado de \cite{urieli}, licencia CC BY-NC-SA 3.0 US.}
+\label{fig:esquema}
+\end{figure}
+
+Las extracciones de las turbinas LP son: \qty{450}{kPa} y \qty{280}{\celsius} (Htr~4), \qty{250}{kPa} y \qty{220}{\celsius} (Htr~3), \qty{100}{kPa} y \qty{120}{\celsius} (Htr~2) y \qty{40}{kPa} con $x=\num{0.98}$ (Htr~1). El escape de las turbinas LP sale a \qty{10}{kPa} con $x=\num{0.93}$ (estado 5) y se condensa hasta \qty{40}{\celsius} (estado 6). El condensado se bombea a \qty{0.8}{MPa} (estado 7), se calienta en los cuatro calentadores cerrados de baja presión hasta \qty{147.9}{\celsius} (estado 8), se desairea a \qty{0.8}{MPa} y \qty{170.4}{\celsius} (estado 9), se bombea a \qty{30}{MPa} y \qty{175}{\celsius} (estado 10) y se calienta en los tres calentadores de alta presión hasta \qty{295}{\celsius} (estado 11), antes de retornar a la caldera. El flujo másico de vapor vivo es \qty{1234}{kg/s} \cite{urieli}.
+
+\subsection{Hipótesis de cálculo}
+Se adopta régimen estacionario y se desprecian las variaciones de energía cinética y potencial. Las turbinas y bombas se consideran adiabáticas. El recalentador recibe vapor a \qty{5}{MPa} y lo entrega a \qty{4.5}{MPa}. La bomba de alimentación eleva la presión de \qtyrange{0.8}{30}{MPa}. El pozo del condensador entrega agua a \qty{40}{\celsius}. Se adopta una eficiencia de caldera del \qty{88}{\percent} para estimar el rendimiento desde el combustible hasta el eje.
+
+En el esquema de referencia, las turbinas LP A\&C alimentan Htr~4 y Htr~2, y las LP B\&D alimentan Htr~3 y Htr~1. Las dos ramas trabajan en paralelo entre los estados 4 y 5. Como cada extracción resta $y_i(\hh{t}{i}-h_5)$ al trabajo total, una expansión equivalente con extracciones sucesivas da el mismo $w\sub{LP}$. Las fracciones calculadas corresponden al caudal agregado de ambas ramas.
+
+\subsection{Obtención de propiedades por el método de la pendiente}
+Se generaron tablas auxiliares con CoolProp 8.1.0 y la formulación IAPWS-IF97 \cite{bell,iapws,coolprop}. Para una propiedad $y$ y una coordenada $z$, se eligen dos entradas de la misma región que encierren el valor buscado. La pendiente y la propiedad son
+\begin{equation}
+m=\frac{y_2-y_1}{z_2-z_1},\qquad y=y_1+m\,(z-z_1).
+\label{eq:pendiente}
+\end{equation}
+Si varían la presión y la temperatura, se interpola primero en temperatura a cada presión y después en presión.
+
+En la extracción t$_2$, a \qty{0.1}{MPa}, la entalpía vale \qty{2675.77}{kJ/kg} a \qty{100}{\celsius} y \qty{2776.59}{kJ/kg} a \qty{150}{\celsius}. La temperatura buscada, \qty{120}{\celsius}, se encuentra al \qty{40}{\percent} del intervalo:
+\begin{align*}
+m&=\frac{\num{2776.59}-\num{2675.77}}{150-100}=\qty{2.0164}{kJ/(kg.\celsius)},\\
+\hh{t}{2}&=\num{2675.77}+\num{2.0164}\,(120-100)=\qty{2716.10}{kJ/kg}.
+\end{align*}
+Para el escape húmedo (estado 5) se aplica la regla de mezcla a \qty{10}{kPa} con título $x=\num{0.93}$:
+\begin{equation}
+\begin{aligned}
+h_5&=h\sub{f}+x\,(h\sub{g}-h\sub{f})\\
+&=\num{191.81}+\num{0.93}\,(\num{2583.89}-\num{191.81})=\qty{2416.44}{kJ/kg}.
+\end{aligned}
+\label{eq:mezcla}
+\end{equation}
+Cuando el estado coincide con una entrada de tabla, se toma esa propiedad directamente. El Anexo~\ref{ap:interpolacion} reúne los 18 estados que sí requieren interpolación.
+
+\section{Resultados}\label{sec:resultados}
+\subsection{Propiedades de los estados}
+La Tabla~\ref{tab:principales} contiene los estados principales del ciclo y la Tabla~\ref{tab:auxiliares}, los estados auxiliares de extracciones, drenajes y salidas de calentadores. La columna $x$ indica el título en saturación; el guion identifica estados en los que carece de aplicación. Las etiquetas t, d y f identifican el vapor extraído, el drenaje y el agua de alimentación, respectivamente. En el estado 9 se emplea líquido saturado a \qty{0.8}{MPa}. Las equivalencias del diagrama \cite{urieli} usadas en los balances son t$_7=2$, f$_4=8$ y f$_8=11$.
+
+\begin{table*}[!t]
+\centering
+\caption{Propiedades de los estados principales del ciclo}
+\label{tab:principales}
+\begin{tabular}{@{}clrrrrrc@{}}
+\toprule
+N.º & Estado & $P$ (MPa) & $T$ (\unit{\celsius}) & $h$ (kJ/kg) & $s$ [kJ/(kg\,K)] & $v$ (m$^3$/kg) & $x$ \\
+\midrule
+\cuerpo{estados_principales}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!t]
+\centering
+\caption{Propiedades de las extracciones, drenajes y salidas de calentadores}
+\label{tab:auxiliares}
+\begin{tabular}{@{}clrrrrrc@{}}
+\toprule
+N.º & Estado & $P$ (MPa) & $T$ (\unit{\celsius}) & $h$ (kJ/kg) & $s$ [kJ/(kg\,K)] & $v$ (m$^3$/kg) & $x$ \\
+\midrule
+\cuerpo{estados_auxiliares}
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Balances de masa y fracciones másicas}
+Se adopta como base \qty{1}{kg/s} de vapor vivo. Los balances de masa y energía en cada calentador determinan las fracciones másicas $y_i$ de las extracciones. Para los calentadores de alta presión:
+\begin{align}
+y_8&=\frac{h_{11}-\hh{f}{7}}{\hh{t}{8}-\hh{d}{8}},\label{eq:y8}\\
+y_7&=\frac{(\hh{f}{7}-\hh{f}{6})-y_8(\hh{d}{8}-\hh{d}{7})}{h_2-\hh{d}{7}},\label{eq:y7}\\
+y_6&=\frac{(\hh{f}{6}-h_{10})-(y_7+y_8)(\hh{d}{7}-\hh{d}{6})}{\hh{t}{6}-\hh{d}{6}}.\label{eq:y6}
+\end{align}
+Al sustituir las propiedades de las Tablas~\ref{tab:principales} y~\ref{tab:auxiliares}:
+\begin{align*}
+y_8&=\frac{\num{1303.59}-\num{1153.39}}{\num{2988.06}-\num{1179.29}}=\num{0.08304},\\
+y_7&=\frac{\num{235.70}-\num{0.08304}\,(\num{248.58})}{\num{1994.93}}=\num{0.10780},\\
+y_6&=\num{0.04954}.
+\end{align*}
+El balance del desaireador, con $S=y_6+y_7+y_8=\num{0.24038}$, fija $y_5$:
+\begin{equation}
+\begin{aligned}
+y_5&=\frac{h_9-h_8+S\,(h_8-\hh{d}{6})}{h_4-h_8}\\
+&=\frac{\num{97.59}-\num{0.24038}\,(\num{140.26})}{\num{2538.72}}=\num{0.02516}.
+\end{aligned}
+\label{eq:y5}
+\end{equation}
+El caudal que circula por los calentadores de baja presión es
+\begin{equation}
+\mLP=1-S-y_5=\num{0.73446}.
+\label{eq:mlp}
+\end{equation}
+Los calentadores de baja presión se resuelven en cascada:
+\begin{align}
+y_4&=\frac{\mLP(h_8-\hh{f}{3})}{\hh{t}{4}-\hh{d}{4}},\label{eq:y4}\\
+y_3&=\frac{\mLP(\hh{f}{3}-\hh{f}{2})-y_4(\hh{d}{4}-\hh{d}{3})}{\hh{t}{3}-\hh{d}{3}},\\
+y_2&=\frac{\mLP(\hh{f}{2}-\hh{f}{1})-(y_3+y_4)(\hh{d}{3}-\hh{d}{2})}{\hh{t}{2}-\hh{d}{2}},\\
+y_1&=\frac{\mLP(\hh{f}{1}-h_7)-(y_2+y_3+y_4)(\hh{d}{2}-\hh{d}{1})}{\hh{t}{1}-\hh{d}{1}}.\label{eq:y1}
+\end{align}
+La turbina de la bomba de alimentación (FPT) toma vapor del estado 4 y lo expande hasta el condensador. Su caudal se obtiene igualando su trabajo al de la bomba:
+\begin{equation}
+\yF=\frac{h_{10}-h_9}{h_4-h_5}=\frac{\num{36.26}}{\num{745.71}}=\num{0.04863}.
+\label{eq:yfpt}
+\end{equation}
+
+\begin{table}[!t]
+\centering
+\caption{Fracciones másicas y flujos de las extracciones para $\dot m=\qty{1234}{kg/s}$}
+\label{tab:fracciones}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Fracción & Condición & Valor (--) & $\dot m$ (kg/s) \\
+\midrule
+\cuerpo{fracciones}
+\bottomrule
+\end{tabular}
+\end{table}
+
+En la Tabla~\ref{tab:fracciones}, $m\sub{cond}$ es el caudal conjunto de los escapes LP y FPT que llega al condensador. Los drenajes de Htr~1 a Htr~4 se contabilizan aparte en el calor rechazado.
+
+\subsection{Trabajos, calores y eficiencia térmica}
+Los trabajos específicos de turbina se calculan sumando las caídas de entalpía de cada etapa, ponderadas por el caudal que la atraviesa. Para las turbinas HP e IP:
+\begin{align}
+w\sub{HP}&=(h_1-\hh{t}{8})+(1-y_8)(\hh{t}{8}-h_2)\nonumber\\
+&=\num{351.17}+\num{0.91696}\,(\num{62.42})=\qty{408.41}{kJ/kg},\label{eq:whp}\\
+w\sub{IP}&=(1-y_8-y_7)(h_3-\hh{t}{6})\nonumber\\
+&\quad+(1-y_8-y_7-y_6)(\hh{t}{6}-h_4)=\qty{308.57}{kJ/kg}.\label{eq:wip}
+\end{align}
+Las turbinas LP reciben el caudal $\mLP-\yF$ y ceden las extracciones $y_1$ a $y_4$:
+\begin{equation}
+\begin{aligned}
+w\sub{LP}&=(\mLP-\yF)(h_4-h_5)-\sum_{i=1}^{4}y_i(\hh{t}{i}-h_5)\\
+&=\qty{463.46}{kJ/kg}.
+\end{aligned}
+\label{eq:wlp}
+\end{equation}
+La turbina FPT entrega $\yF(h_4-h_5)=\qty{36.26}{kJ/kg}$, que compensa el trabajo de la bomba de alimentación. La bomba de condensado requiere $w\sub{CP}=\mLP(h_7-h_6)=\qty{0.514}{kJ/kg}$ y se descuenta del trabajo neto:
+\begin{equation}
+w\sub{net}=w\sub{HP}+w\sub{IP}+w\sub{LP}-w\sub{CP}=\qty{1179.92}{kJ/kg}.
+\label{eq:wnet}
+\end{equation}
+El calor de entrada incluye caldera y recalentador:
+\begin{align}
+q\sub{in}&=(h_1-h_{11})+(1-y_8-y_7)(h_3-h_2)\nonumber\\
+&=\num{2035.65}+\num{509.65}=\qty{2545.30}{kJ/kg}.\label{eq:qin}
+\end{align}
+El calor rechazado en el condensador considera los escapes de las turbinas LP y FPT y el retorno de los drenajes:
+\begin{align}
+q\sub{out}&=m\sub{cond}(h_5-h_6)+(y_1+y_2+y_3+y_4)(\hh{d}{1}-h_6)\nonumber\\
+&=\qty{1365.37}{kJ/kg}.\label{eq:qout}
+\end{align}
+La eficiencia térmica del ciclo resulta
+\begin{equation}
+\boxed{\;\eta\sub{t}=\frac{w\sub{net}}{q\sub{in}}=\frac{\num{1179.92}}{\num{2545.30}}=\qty{46.36}{\percent}\;}
+\label{eq:eta}
+\end{equation}
+
+\subsection{Balance global del ciclo}
+La Tabla~\ref{tab:energia} resume el balance por componente. Las potencias se obtienen multiplicando cada magnitud específica por \qty{1234}{kg/s}. El balance global satisface $q\sub{in}-q\sub{out}=w\sub{net}$ con un residuo numérico menor que \qty{e-9}{kJ/kg}:
+\[
+\dot Q\sub{in}-\dot Q\sub{out}=\num{3140.9}-\num{1684.9}=\qty{1456.0}{MW}=\dot W\sub{net}.
+\]
+
+\begin{table}[!t]
+\centering
+\caption{Balance de energía por componente para $\dot m=\qty{1234}{kg/s}$}
+\label{tab:energia}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Componente & Magnitud & (kJ/kg) & (MW) \\
+\midrule
+\cuerpo{energia}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Diagrama \texorpdfstring{$T$-$s$}{T-s}}
+La Fig.~\ref{fig:ts} muestra el diagrama $T$-$s$ con las propiedades IF97 de los estados principales. Se distinguen la expansión en las turbinas HP, IP y LP, el recalentamiento, la condensación y el calentamiento regenerativo del agua de alimentación. La marca t8 señala la extracción a \qty{8}{MPa} y \qty{350}{\celsius}, que queda a la izquierda del estado 1.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{diagrama-ts.pdf}
+\caption{Diagrama $T$-$s$ del ciclo construido con propiedades IAPWS-IF97 calculadas mediante CoolProp. Elaboración propia.}
+\label{fig:ts}
+\end{figure}
+
+\subsection{Comprobación de segunda ley}\label{sec:segundaley}
+Un balance de energía puede cerrar con estados imposibles. Por eso se comprobó que la entropía no disminuya en ningún equipo adiabático y se calculó la eficiencia isentrópica de cada tramo de turbina:
+\begin{equation}
+\eta\sub{s}=\frac{h\sub{ent}-h\sub{sal}}{h\sub{ent}-h\sub{sal,s}},\qquad \Delta s=s\sub{sal}-s\sub{ent}\ge 0.
+\label{eq:etas}
+\end{equation}
+En las bombas se usa el cociente inverso. Para la extracción t$_8$, la expansión isentrópica desde el estado 1 hasta \qty{8}{MPa} termina en \qty{3019.27}{kJ/kg}. El valor del diagrama es menor que ese límite:
+\[
+\eta\sub{s,1\to t8}=\frac{\num{3339.28}-\num{2988.06}}{\num{3339.28}-\num{3019.27}}=\qty{109.8}{\percent}.
+\]
+La bomba de condensado presenta el mismo problema. Con \qty{40}{\celsius} a la entrada y a la salida consume \qty{0.70}{kJ/kg}, mientras que el mínimo reversible es $v_6(P_7-P_6)=\qty{0.80}{kJ/kg}$. La Tabla~\ref{tab:segundaley} denomina caso A a los datos del diagrama y caso B a los corregidos.
+
+\begin{table}[!t]
+\centering
+\caption{Variación de entropía, en kJ/(kg\,K), y eficiencia isentrópica por tramo}
+\label{tab:segundaley}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{Caso A} & \multicolumn{2}{c}{Caso B}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Equipo & Tramo & $\Delta s$ & $\eta\sub{s}$ (\%) & $\Delta s$ & $\eta\sub{s}$ (\%) \\
+\midrule
+\cuerpo{segunda_ley}
+\bottomrule
+\end{tabular}
+\end{table}
+
+En el caso B, t$_8$ se sitúa sobre una línea de expansión con la eficiencia global de la turbina HP, \qty{96.1}{\percent}:
+\begin{align*}
+\hh{t}{8}&=\num{3339.28}-\num{0.96117}\,(\num{3339.28}-\num{3019.27})\\
+&=\qty{3031.70}{kJ/kg}\quad(T=\qty{363.5}{\celsius}).
+\end{align*}
+A la bomba de condensado se le asigna la eficiencia de la bomba de alimentación, \qty{89.1}{\percent}, por falta de un dato propio. Los calentadores y el desaireador generan entropía en ambos casos. La Tabla~\ref{tab:casos} compara los resultados, calculados con evaluación directa de IF97. La corrección reduce la eficiencia en \num{0.09} puntos porcentuales; los cambios se calculan antes del redondeo. El resultado global cambia poco porque t$_8$ solo reparte el trabajo entre los dos tramos de la turbina HP y modifica $y_8$.
+
+\begin{table}[!t]
+\centering
+\caption{Efecto de corregir los estados t$_8$ y 7}
+\label{tab:casos}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Magnitud & Unidad & Caso A & Caso B & Cambio \\
+\midrule
+\cuerpo{casos}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discusión}\label{sec:discusion}
+\subsection{Interpretación del rendimiento}
+Por cada \qty{100}{kJ} que recibe el ciclo, se obtienen \qty{46.36}{kJ} de trabajo neto y se rechazan \qty{53.64}{kJ} al condensador. Con una eficiencia de caldera del \qty{88}{\percent}, el rendimiento estimado desde el combustible hasta el eje es \qty{40.79}{\percent}. Para comparar esta magnitud con la generación eléctrica neta harían falta el rendimiento del generador y el consumo de los auxiliares.
+
+El recalentamiento eleva la temperatura media de aporte de calor y limita la humedad del vapor durante la expansión; la regeneración eleva la temperatura del agua de alimentación \cite{cengel,moran,borgnakke}. Las ocho extracciones se mantienen como condiciones estimadas tomadas del diagrama de referencia, por lo que no equivalen a datos de operación medidos.
+
+\subsection{Sensibilidad del ciclo regenerativo}
+En cada serie se varió una condición a partir del caso B y se recalcularon los balances. Las eficiencias isentrópicas de las turbinas HP y LP y de las bombas se mantuvieron constantes; por tanto, los estados 2, t$_8$ y 5 cambian con la entrada. Las presiones de extracción, el recalentamiento a \qty{550}{\celsius} y las temperaturas de salida de los calentadores conservaron sus valores de referencia. La descarga de la bomba se fijó \qty{5}{MPa} por encima de la presión principal. En el barrido del condensador se conservó el subenfriamiento del condensado respecto de la saturación.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{sensibilidad.pdf}
+\caption{Eficiencia del ciclo regenerativo al variar una condición por serie. Los tres paneles comparten la escala vertical.}
+\label{fig:sensibilidad}
+\end{figure}
+
+\begin{table}[!t]
+\centering
+\caption{Cambio de eficiencia entre los extremos de cada barrido}
+\label{tab:sensibilidad}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+Variable & Intervalo & $\eta$ inicial (\%) & $\eta$ final (\%) & Cambio (pp) \\
+\midrule
+\cuerpo{sensibilidad}
+\bottomrule
+\end{tabular}
+\end{table}
+
+La Fig.~\ref{fig:sensibilidad} y la Tabla~\ref{tab:sensibilidad} muestran que, en los intervalos estudiados, la temperatura principal produce la mayor variación de eficiencia. Al subir la presión principal, la eficiencia aumenta \num{0.35} puntos porque crece la temperatura media de aporte de calor. Al bajar la presión de condensación de 10 a \qty{8}{kPa}, el calor se rechaza a menor temperatura y la eficiencia aumenta \num{0.60} puntos, aunque el título de escape desciende de \num{0.930} a \num{0.922}. El cambio de la tabla se expresa en puntos porcentuales (pp) y se calcula restando el valor inicial al final, antes del redondeo.
+
+Fijar el estado 2 durante los barridos daría resultados imposibles: todo el calor añadido al subir la temperatura se convertiría en trabajo y la eficiencia isentrópica de la turbina HP llegaría al \qty{110.5}{\percent} a \qty{580}{\celsius}. También se invertiría la tendencia con la presión.
+
+\subsection{Limitaciones del análisis}
+El estudio usa presiones y temperaturas de extracción estimadas a partir de un diagrama, no mediciones de la planta. No se modelan todas las pérdidas de presión, fugas, eficiencias mecánicas y eléctricas ni el consumo de auxiliares. La eficiencia de caldera del \qty{88}{\percent} es un supuesto para estimar la eficiencia global. Las eficiencias isentrópicas que resultan de los datos, \qty{96.1}{\percent} en la HP y \qty{74.0}{\percent} en la IP, caen fuera del intervalo de \qtyrange{85}{90}{\percent} que \cite{urieli} considera habitual; convendría contrastar los estados 2 y 4 con datos de planta. La potencia calculada supera en un \qty{12}{\percent} los \qty{1300}{MW} nominales de la unidad, diferencia que \cite{urieli} atribuye sobre todo al consumo de auxiliares y a las pérdidas de calor y presión. Por estas razones, la potencia del modelo es un resultado de la frontera termodinámica elegida y no un pronóstico de potencia eléctrica comercial.
+
+\section{Conclusiones}
+\begin{enumerate}
+\item La lectura de nodos y la interpolación por pendiente permiten reconstruir las propiedades que entran en cada balance. En t$_2$, la entalpía interpolada difiere en \qty{0.51}{kJ/kg} de la evaluación directa de IAPWS-IF97.
+\item El ciclo recibe \qty{2545.30}{kJ/kg}, rechaza \qty{1365.37}{kJ/kg} y entrega \qty{1179.92}{kJ/kg} de trabajo neto. Para el caudal de referencia, esto equivale a \qty{1456.0}{MW} de potencia de eje.
+\item El balance de los calentadores deja una fracción \num{0.7345} del caudal principal para el tren de baja presión antes de descontar la derivación a la turbina auxiliar. Ponderar cada caída de entalpía por su caudal da una eficiencia del ciclo de \qty{46.36}{\percent} con los datos del diagrama y de \qty{46.26}{\percent} al corregir los estados que incumplen la segunda ley.
+\item Al elevar la temperatura principal de \qtyrange{520}{580}{\celsius}, la eficiencia aumenta \num{1.10} puntos porcentuales con eficiencias isentrópicas constantes. Entre \num{23} y \qty{27}{MPa} aumenta \num{0.35} puntos. Para estimar el comportamiento de la unidad a carga variable harían falta datos sobre la respuesta de las extracciones y las eficiencias de las turbinas.
+\end{enumerate}
+
+\section*{Nomenclatura}
+\begin{IEEEdescription}[\IEEEsetlabelwidth{HP, IP, LP}]
+\item[$h$] entalpía específica, kJ/kg
+\item[$\dot m$] caudal másico, kg/s
+\item[$P$, $T$] presión, MPa; temperatura, \unit{\celsius}
+\item[$q$, $w$] calor y trabajo específicos, kJ/kg
+\item[$\dot Q$, $\dot W$] potencias térmica y mecánica, MW
+\item[$s$] entropía específica, kJ/(kg\,K)
+\item[$v$, $x$] volumen específico, m$^3$/kg; título de vapor
+\item[$y_i$] fracción másica de la extracción $i$
+\item[$\eta\sub{t}$, $\eta\sub{s}$] eficiencias térmica del ciclo e isentrópica
+\item[HP, IP, LP] turbinas de alta, intermedia y baja presión
+\item[FPT] turbina de la bomba de alimentación
+\end{IEEEdescription}
+
+\begin{thebibliography}{9}
+\bibitem{urieli} I. Urieli, ``Case Study -- The General James M. Gavin Steam Power Plant,'' Department of Mechanical Engineering, Ohio University, Athens, OH, USA, 2009. [En línea]. Disponible: \url{https://people.ohio.edu/urieli/thermo/Applied/Chapt.7_11/SteamPlant/GavinCaseStudy.html}
+\bibitem{cengel} Y. A. Çengel y M. A. Boles, \emph{Thermodynamics: An Engineering Approach}, 8.ª ed. Nueva York, NY, USA: McGraw-Hill, 2015.
+\bibitem{moran} M. J. Moran, H. N. Shapiro, D. D. Boettner y M. B. Bailey, \emph{Fundamentals of Engineering Thermodynamics}, 8.ª ed. Hoboken, NJ, USA: Wiley, 2014.
+\bibitem{borgnakke} C. Borgnakke y R. E. Sonntag, \emph{Fundamentals of Thermodynamics}, 7.ª ed. Hoboken, NJ, USA: Wiley, 2009.
+\bibitem{bell} I. H. Bell, J. Wronski, S. Quoilin y V. Lemort, ``Pure and pseudo-pure fluid thermophysical property evaluation and the open-source thermophysical property library CoolProp,'' \emph{Industrial \& Engineering Chemistry Research}, vol. 53, n.º 6, pp. 2498--2508, 2014.
+\bibitem{iapws} International Association for the Properties of Water and Steam (IAPWS), ``Revised Release on the IAPWS Industrial Formulation 1997 for the Thermodynamic Properties of Water and Steam,'' R7-97(2012). Disponible: \url{https://iapws.org/technical-guidance/release/IF97-Rev}
+\bibitem{coolprop} CoolProp, ``IF97 Steam/Water Properties,'' documentación del backend IF97. Disponible: \url{https://coolprop.org/fluid_properties/IF97.html}
+\end{thebibliography}
+
+\appendices
+\section{Verificación numérica y reproducibilidad}\label{ap:verificacion}
+\subsection{Puntos de referencia}
+La implementación se verificó frente a cinco puntos publicados en IAPWS-IF97 \cite{iapws}. La Tabla~\ref{tab:if97} compara las entalpías calculadas por CoolProp 8.1.0 (\texttt{IF97::Water}) con las Tablas 5 y 15 de la formulación: tres puntos de líquido (región 1) y dos de vapor (región 2). Las diferencias relativas son menores que \num{e-8}. Los programas del repositorio reproducen las propiedades, fracciones, balances y sensibilidad reportados.
+
+\begin{table}[!ht]
+\centering
+\caption{Entalpía de CoolProp IF97 frente a los puntos de referencia de IAPWS}
+\label{tab:if97}
+\begin{tabular}{@{}crrrr@{}}
+\toprule
+Región & $T$ (K) & $P$ (MPa) & CoolProp (kJ/kg) & IAPWS (kJ/kg) \\
+\midrule
+\cuerpo{verificacion_if97}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Efecto de la interpolación en el balance}
+Con evaluación directa de las propiedades, la eficiencia es \qty{46.3576}{\percent}. Con la tabla auxiliar es \qty{46.3570}{\percent}. La diferencia es de aproximadamente \num{0.0005} puntos porcentuales. El mayor desvío absoluto de entalpía observado en los estados monofásicos es \qty{0.5104}{kJ/kg}, en t$_2$.
+
+La precisión depende de la propiedad. En t$_3$, el volumen específico interpolado es \qty{0.93816}{m^3/kg} frente a \qty{0.90041}{m^3/kg} por evaluación directa, una diferencia del \qty{4.19}{\percent}. La entropía interpolada es \qty{7.4920}{kJ/(kg.K)} frente a \num{7.4852}. La comprobación de segunda ley usa por ello la evaluación directa. Los balances energéticos emplean entalpías. Para un estudio volumétrico conviene reducir el intervalo de presión alrededor de t$_3$.
+
+\onecolumn
+\section{Interpolación de propiedades}\label{ap:interpolacion}
+Los círculos representan los extremos del intervalo y el rombo, el valor buscado. Cada gráfica tiene su propia escala. En t$_3$ y t$_4$ se interpola primero en temperatura a las dos presiones de tabla (entre 200 y \qty{250}{\celsius}, y entre 250 y \qty{300}{\celsius}, respectivamente); los valores así obtenidos son los extremos de la recta en presión de cada panel.
+
+\setcounter{figure}{0}
+\renewcommand{\thefigure}{B\arabic{figure}}
+\renewcommand{\theHfigure}{B\arabic{figure}}
+\setlength{\abovecaptionskip}{1pt}
+\makeatletter % figuras sin flotar, para conservar el orden y llenar cada página
+\newcommand{\interp}[4]{\par\noindent\begin{minipage}{\textwidth}\centering\def\@captype{figure}%
+\includegraphics[width=.94\textwidth]{B-#1.pdf}
+\caption{Estado #2 a \qty{#3}{MPa} y \qty{#4}{\celsius}}\end{minipage}\par\vspace{3pt plus 1fil}}
+\makeatother
+\interp{t2}{t$_2$}{0.1}{120}
+\interp{1}{1}{25}{550}
+\interp{8}{8}{0.8}{147.9}
+\interp{t3}{t$_3$}{0.25}{220}
+\interp{t4}{t$_4$}{0.45}{280}
+\interp{10}{10}{30}{175}
+\interp{11}{11}{30}{295}
+\interp{d1}{d$_1$}{0.04}{45}
+\interp{d2}{d$_2$}{0.1}{80.9}
+\interp{d3}{d$_3$}{0.25}{104.6}
+\interp{d4}{d$_4$}{0.45}{132.4}
+\interp{d7}{d$_7$}{5}{217}
+\interp{d8}{d$_8$}{8}{269}
+\interp{f1}{f$_1$}{0.8}{75.9}
+\interp{f2}{f$_2$}{0.8}{99.6}
+\interp{f3}{f$_3$}{0.8}{127.4}
+\interp{f6}{f$_6$}{30}{212}
+\interp{f7}{f$_7$}{30}{264}
+\end{document}
